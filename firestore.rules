@@ -36,6 +36,28 @@ service cloud.firestore {
       );
     }
 
+    match /reviews/{reviewId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.rating >= 1.0
+        && request.resource.data.rating <= 5.0;
+    }
+
+    match /disputes/{disputeId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.reporterId == request.auth.uid;
+      allow update: if isAdmin();
+    }
+
+    match /emergencies/{emergencyId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update: if isAdmin();
+    }
+
     match /transport_requests/{requestId} {
       allow read: if isSignedIn();
 
