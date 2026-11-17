@@ -128,6 +128,18 @@ class BookingService {
             : null);
   }
 
+  /// Updates live driver coordinates during an active job.
+  Future<void> updateDriverLocation({
+    required String requestId,
+    required double lat,
+    required double lng,
+  }) async {
+    await _firestore.collection('transport_requests').doc(requestId).update({
+      'driverLatitude': lat,
+      'driverLongitude': lng,
+    });
+  }
+
   /// Atomically accepts a pending transport request using a Firestore transaction.
   Future<void> acceptRequest({
     required String requestId,

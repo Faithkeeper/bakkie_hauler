@@ -20,6 +20,8 @@ class TransportRequest {
   final String? assignedDriverName;
   final String? assignedDriverPhone;
   final String? assignedVehiclePlate;
+  final double? driverLatitude;
+  final double? driverLongitude;
   final DateTime createdAt;
 
   const TransportRequest({
@@ -42,6 +44,8 @@ class TransportRequest {
     this.assignedDriverName,
     this.assignedDriverPhone,
     this.assignedVehiclePlate,
+    this.driverLatitude,
+    this.driverLongitude,
     required this.createdAt,
   });
 
@@ -69,6 +73,8 @@ class TransportRequest {
       'assignedDriverName': assignedDriverName,
       'assignedDriverPhone': assignedDriverPhone,
       'assignedVehiclePlate': assignedVehiclePlate,
+      'driverLatitude': driverLatitude,
+      'driverLongitude': driverLongitude,
       'createdAt': createdAt.toIso8601String(),
     };
   }
@@ -105,6 +111,12 @@ class TransportRequest {
       assignedDriverName: map['assignedDriverName'],
       assignedDriverPhone: map['assignedDriverPhone'],
       assignedVehiclePlate: map['assignedVehiclePlate'],
+      driverLatitude: map['driverLatitude'] != null
+          ? (map['driverLatitude'] as num).toDouble()
+          : null,
+      driverLongitude: map['driverLongitude'] != null
+          ? (map['driverLongitude'] as num).toDouble()
+          : null,
       createdAt: map['createdAt'] != null
           ? DateTime.parse(map['createdAt'])
           : DateTime.now(),
