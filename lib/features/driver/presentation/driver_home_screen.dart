@@ -7,6 +7,7 @@ import '../../../models/transport_request.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/booking_service.dart';
 import '../../../services/driver_service.dart';
+import '../../../services/payment_service.dart';
 
 class DriverHomeScreen extends ConsumerWidget {
   const DriverHomeScreen({super.key});
@@ -69,6 +70,65 @@ class DriverHomeScreen extends ConsumerWidget {
                 const SizedBox(height: 20),
 
                 if (status == VerificationStatus.approved) ...[
+                  StreamBuilder<double>(
+                    stream: ref
+                        .watch(paymentServiceProvider)
+                        .watchDriverTotalEarnings(user.uid),
+                    builder: (context, earningsSnap) {
+                      if (earningsSnap.hasError) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: Text(
+                            'Unable to load earnings: ${earningsSnap.error}',
+                          ),
+                        );
+                      }
+
+                      final earnings = earningsSnap.data ?? 0.0;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 20),
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: Colors.green.shade50,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.green.shade300),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Total Driver Earnings',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Completed Jobs Payout (85%)',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              'R ${earnings.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green.shade800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
@@ -169,7 +229,7 @@ class DriverHomeScreen extends ConsumerWidget {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: jobs.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final job = jobs[index];
                           return Card(
