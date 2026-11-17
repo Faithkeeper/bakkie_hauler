@@ -1,0 +1,72 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userData(request.auth.uid).isAdmin == true;
+    }
+
+    function isVerifiedDriver() {
+      return isSignedIn()
+        && userData(request.auth.uid).role == 'driver'
+        && userData(request.auth.uid).driverDetails.verificationStatus == 'approved';
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == userId
+        // Prevent drivers from self-approving or elevating isAdmin
+        && request.resource.data.isAdmin == resource.data.isAdmin
+        && (
+          resource.data.role != 'driver'
+          || request.resource.data.driverDetails.verificationStatus == resource.data.driverDetails.verificationStatus
+          || request.resource.data.driverDetails.verificationStatus == 'pending'
+        )
+      );
+    }
+
+    match /transport_requests/{requestId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pending';
+
+      allow update: if isSignedIn() && (
+        // 1. Customer can cancel their own pending request
+        (resource.data.customerId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'cancelled')
+        ||
+        // 2. Verified driver can decline a pending request (stays pending)
+        (isVerifiedDriver()
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'pending')
+        ||
+        // 3. Verified driver can atomically claim a pending request
+        (isVerifiedDriver()
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'accepted'
+          && request.resource.data.assignedDriverId == request.auth.uid)
+        ||
+        // 4. Assigned driver can advance valid lifecycle transitions
+        (resource.data.assignedDriverId == request.auth.uid
+          && (
+            (resource.data.status == 'accepted' && request.resource.data.status == 'inTransit')
+            || (resource.data.status == 'inTransit' && request.resource.data.status == 'completed')
+          ))
+      );
+    }
+  }
+}

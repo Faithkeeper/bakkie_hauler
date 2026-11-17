@@ -92,6 +92,33 @@ class TrackBookingScreen extends ConsumerWidget {
                   Text('Phone: ${request.assignedDriverPhone}'),
                   Text('Vehicle Plate: ${request.assignedVehiclePlate}'),
                 ],
+                if (request.status == BookingStatus.pending) ...[
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red,
+                    ),
+                    onPressed: () async {
+                      try {
+                        await ref
+                            .read(bookingServiceProvider)
+                            .updateBookingStatus(
+                              requestId: request.requestId,
+                              newStatus: BookingStatus.cancelled,
+                            );
+                      } catch (error) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Failed to cancel request: $error'),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.cancel_outlined),
+                    label: const Text('Cancel Request'),
+                  ),
+                ],
               ],
             ),
           );
