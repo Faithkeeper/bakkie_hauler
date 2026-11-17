@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/trust_models.dart';
 
 class TrustService {
@@ -13,6 +16,16 @@ class TrustService {
     required double rating,
     required String comment,
   }) async {
+    final existing = await _firestore
+        .collection('reviews')
+        .where('requestId', isEqualTo: requestId)
+        .where('authorId', isEqualTo: authorId)
+        .get();
+
+    if (existing.docs.isNotEmpty) {
+      throw Exception('You have already submitted a review for this trip.');
+    }
+
     final docRef = _firestore.collection('reviews').doc();
     final review = ReviewRecord(
       reviewId: docRef.id,
@@ -52,6 +65,17 @@ class TrustService {
     required EmergencyType emergencyType,
     required String details,
   }) async {
+    Position? position;
+    try {
+      position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+    } on Exception catch (error) {
+      debugPrint('Could not capture emergency location: $error');
+    }
+
     final docRef = _firestore.collection('emergencies').doc();
     final log = EmergencyLog(
       logId: docRef.id,
@@ -61,6 +85,8 @@ class TrustService {
       details: details.trim(),
       timestamp: DateTime.now(),
       resolved: false,
+      latitude: position?.latitude,
+      longitude: position?.longitude,
     );
     await docRef.set(log.toMap());
   }
@@ -73,7 +99,8 @@ class TrustService {
   }) async {
     await _firestore.collection('users').doc(driverUid).update({
       'driverDetails.verificationStatus': suspend ? 'rejected' : 'approved',
-      'driverDetails.rejectionReason': reason ?? (suspend ? 'Account suspended by admin.' : null),
+      'driverDetails.rejectionReason':
+          reason ?? (suspend ? 'Account suspended by admin.' : null),
       'driverDetails.isOnline': false,
     });
   }
@@ -83,7 +110,10 @@ class TrustService {
         .collection('disputes')
         .where('status', isEqualTo: DisputeStatus.open.name)
         .snapshots()
-        .map((snap) => snap.docs.map((d) => DisputeRecord.fromMap(d.data())).toList());
+        .map(
+          (snap) =>
+              snap.docs.map((d) => DisputeRecord.fromMap(d.data())).toList(),
+        );
   }
 
   Stream<List<EmergencyLog>> watchActiveEmergencies() {
@@ -91,7 +121,10 @@ class TrustService {
         .collection('emergencies')
         .where('resolved', isEqualTo: false)
         .snapshots()
-        .map((snap) => snap.docs.map((d) => EmergencyLog.fromMap(d.data())).toList());
+        .map(
+          (snap) =>
+              snap.docs.map((d) => EmergencyLog.fromMap(d.data())).toList(),
+        );
   }
 }
 
