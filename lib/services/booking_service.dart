@@ -9,8 +9,12 @@ class BookingService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseStorage _storage = FirebaseStorage.instance;
 
-  Future<String?> uploadCargoPhoto({required String uid, required File file}) async {
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}_cargo.jpg';
+  Future<String> uploadCargoPhoto({
+    required String uid,
+    required File file,
+    required int index,
+  }) async {
+    final fileName = '${DateTime.now().millisecondsSinceEpoch}_cargo_$index.jpg';
     final ref = _storage.ref().child('bookings/$uid/$fileName');
     final task = await ref.putFile(file);
     return await task.ref.getDownloadURL();
@@ -24,13 +28,19 @@ class BookingService {
     required double weightKg,
     required String dimensions,
     required String preferredTime,
-    File? cargoPhoto,
+    DateTime? scheduledDateTime,
+    List<File> cargoPhotos = const [],
   }) async {
     final docRef = _firestore.collection('transport_requests').doc();
-    String? photoUrl;
+    final photoUrls = <String>[];
 
-    if (cargoPhoto != null) {
-      photoUrl = await uploadCargoPhoto(uid: customer.uid, file: cargoPhoto);
+    for (var i = 0; i < cargoPhotos.length; i++) {
+      final url = await uploadCargoPhoto(
+        uid: customer.uid,
+        file: cargoPhotos[i],
+        index: i,
+      );
+      photoUrls.add(url);
     }
 
     final request = TransportRequest(
@@ -43,8 +53,9 @@ class BookingService {
       cargoType: cargoType,
       weightKg: weightKg,
       dimensions: dimensions.trim(),
-      cargoPhotoUrl: photoUrl,
+      cargoPhotoUrls: photoUrls,
       preferredTime: preferredTime,
+      scheduledDateTime: scheduledDateTime,
       status: BookingStatus.pending,
       city: customer.city,
       createdAt: DateTime.now(),
@@ -54,17 +65,56 @@ class BookingService {
     return docRef.id;
   }
 
-  /// Streams pending requests in the city for online/approved drivers.
-  Stream<List<TransportRequest>> watchPendingRequests(String city) {
+  /// Streams matching pending requests filtered by city, driver payload capacity, and non-declined status.
+  Stream<List<TransportRequest>> watchMatchingRequestsForDriver(AppUser driver) {
+    final maxPayload = driver.driverDetails?.maxPayloadKg ?? 0;
+
     return _firestore
         .collection('transport_requests')
-        .where('city', isEqualTo: city)
+        .where('city', isEqualTo: driver.city)
         .where('status', isEqualTo: BookingStatus.pending.name)
-        .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snap) => snap.docs
-            .map((doc) => TransportRequest.fromMap(doc.data()))
-            .toList());
+        .map((snap) {
+      final matching = snap.docs
+          .map((doc) => TransportRequest.fromMap(doc.data()))
+          .where((req) =>
+              !req.declinedByDriverIds.contains(driver.uid) &&
+              req.weightKg <= maxPayload)
+          .toList();
+
+      matching.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return matching;
+    });
+  }
+
+  /// Streams requests created by a specific customer.
+  Stream<List<TransportRequest>> watchCustomerRequests(String customerId) {
+    return _firestore
+        .collection('transport_requests')
+        .where('customerId', isEqualTo: customerId)
+        .snapshots()
+        .map((snap) {
+      final list = snap.docs
+          .map((doc) => TransportRequest.fromMap(doc.data()))
+          .toList();
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  /// Streams active/recent requests assigned to a driver.
+  Stream<List<TransportRequest>> watchDriverAssignedRequests(String driverId) {
+    return _firestore
+        .collection('transport_requests')
+        .where('assignedDriverId', isEqualTo: driverId)
+        .snapshots()
+        .map((snap) {
+      final list = snap.docs
+          .map((doc) => TransportRequest.fromMap(doc.data()))
+          .toList();
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
   }
 
   /// Streams a single booking request for live tracking.
@@ -78,7 +128,7 @@ class BookingService {
             : null);
   }
 
-  /// Driver accepts a transport request.
+  /// Atomically accepts a pending transport request using a Firestore transaction.
   Future<void> acceptRequest({
     required String requestId,
     required AppUser driver,
@@ -87,16 +137,45 @@ class BookingService {
       throw Exception('Driver must be verified to accept jobs.');
     }
 
-    await _firestore.collection('transport_requests').doc(requestId).update({
-      'status': BookingStatus.accepted.name,
-      'assignedDriverId': driver.uid,
-      'assignedDriverName': driver.fullName,
-      'assignedDriverPhone': driver.phoneNumber,
-      'assignedVehiclePlate': driver.driverDetails!.licensePlate,
+    final docRef = _firestore.collection('transport_requests').doc(requestId);
+
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(docRef);
+      if (!snapshot.exists || snapshot.data() == null) {
+        throw Exception('Transport request no longer exists.');
+      }
+
+      final currentStatus = snapshot.data()!['status'] as String?;
+      if (currentStatus != BookingStatus.pending.name) {
+        throw Exception('This request has already been claimed or cancelled.');
+      }
+
+      final weightKg = (snapshot.data()!['weightKg'] ?? 0).toDouble();
+      if (weightKg > driver.driverDetails!.maxPayloadKg) {
+        throw Exception('Cargo weight exceeds your vehicle payload capacity.');
+      }
+
+      transaction.update(docRef, {
+        'status': BookingStatus.accepted.name,
+        'assignedDriverId': driver.uid,
+        'assignedDriverName': driver.fullName,
+        'assignedDriverPhone': driver.phoneNumber,
+        'assignedVehiclePlate': driver.driverDetails!.licensePlate,
+      });
     });
   }
 
-  /// Update booking status (e.g., inTransit, completed, cancelled).
+  /// Declines a request for the current driver without cancelling it for other drivers.
+  Future<void> declineRequest({
+    required String requestId,
+    required String driverUid,
+  }) async {
+    await _firestore.collection('transport_requests').doc(requestId).update({
+      'declinedByDriverIds': FieldValue.arrayUnion([driverUid]),
+    });
+  }
+
+  /// Updates status for valid lifecycle transitions.
   Future<void> updateBookingStatus({
     required String requestId,
     required BookingStatus newStatus,
