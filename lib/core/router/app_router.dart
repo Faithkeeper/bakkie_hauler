@@ -64,7 +64,7 @@ class _StartupGateScreenState extends State<StartupGateScreen> {
 
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
-  redirect: (context, state) {
+  redirect: (context, state) async {
     final loggedInUser = FirebaseAuth.instance.currentUser;
     final path = state.uri.path;
 
@@ -79,6 +79,14 @@ final GoRouter appRouter = GoRouter(
     if (protectedRoutes.contains(path) && loggedInUser == null) {
       return '/role-select';
     }
+
+    if (path == '/admin-approvals' && loggedInUser != null) {
+      final profile = await AuthService().getUserProfile(loggedInUser.uid);
+      if (profile == null || !profile.isAdmin) {
+        return '/driver-home';
+      }
+    }
+
     return null;
   },
   routes: [

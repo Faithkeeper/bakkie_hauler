@@ -56,6 +56,17 @@ class DriverService {
     required String uid,
     required bool isOnline,
   }) async {
+    final doc = await _firestore.collection('users').doc(uid).get();
+    final data = doc.data();
+    if (!doc.exists || data == null) return;
+
+    final user = AppUser.fromMap(data);
+    if (user.driverDetails == null || !user.driverDetails!.isVerified) {
+      throw Exception(
+        'Driver must be approved by an administrator before going online.',
+      );
+    }
+
     await _firestore.collection('users').doc(uid).update({
       'driverDetails.isOnline': isOnline,
     });
