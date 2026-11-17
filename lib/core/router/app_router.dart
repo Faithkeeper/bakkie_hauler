@@ -62,6 +62,18 @@ class _StartupGateScreenState extends State<StartupGateScreen> {
 
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
+  redirect: (context, state) {
+    final loggedInUser = FirebaseAuth.instance.currentUser;
+    final path = state.uri.path;
+
+    // Define routes that require authentication
+    const protectedRoutes = ['/customer-home', '/driver-home', '/profile'];
+    
+    if (protectedRoutes.contains(path) && loggedInUser == null) {
+      return '/role-select';
+    }
+    return null;
+  },
   routes: [
     GoRoute(
       path: '/',
