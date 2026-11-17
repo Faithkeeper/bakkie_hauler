@@ -14,26 +14,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
-  final List> _slides = [
+  final List<Map<String, Object>> _slides = [
     {
-      "icon": Icons.local_shipping_rounded,
-      "title": "Move Goods On Demand",
-      "subtitle":
-          "Request a reliable bakkie in minutes for furniture, hardware, stock, and local deliveries."
+      'icon': Icons.local_shipping_rounded,
+      'title': 'Move Goods On Demand',
+      'subtitle':
+          'Request a reliable bakkie in minutes for furniture, hardware, stock, and local deliveries.',
     },
     {
-      "icon": Icons.verified_user_rounded,
-      "title": "Verified Drivers & Vehicles",
-      "subtitle":
-          "Every bakkie and driver is vetted for safe, transparent, and dependable cargo transport."
+      'icon': Icons.verified_user_rounded,
+      'title': 'Verified Drivers & Vehicles',
+      'subtitle':
+          'Every bakkie and driver is vetted for safe, transparent, and dependable cargo transport.',
     },
     {
-      "icon": Icons.payments_rounded,
-      "title": "Flexible Digital Payments",
-      "subtitle":
-          "Book with clear upfront pricing and pay seamlessly with digital payment options including Espees."
+      'icon': Icons.payments_rounded,
+      'title': 'Flexible Digital Payments',
+      'subtitle':
+          'Book with clear upfront pricing and pay seamlessly with digital payment options including Espees.',
     },
   ];
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
 
   Future<void> _finishOnboarding() async {
     final prefs = await SharedPreferences.getInstance();
@@ -59,7 +65,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: PageView.builder(
                 controller: _pageController,
                 itemCount: _slides.length,
-                onChanged: (index) => setState(() => _currentPage = index),
+                onPageChanged: (index) => setState(() => _currentPage = index),
                 itemBuilder: (context, index) {
                   final slide = _slides[index];
                   return Padding(
@@ -105,7 +111,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
               ),
             ),
-            // Page Dots
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(
