@@ -1,19 +1,102 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../models/app_user.dart';
+import '../../services/auth_service.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
+import '../../features/auth/presentation/role_selection_screen.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/register_screen.dart';
+import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/booking/presentation/customer_home_screen.dart';
+import '../../features/driver/presentation/driver_home_screen.dart';
+
+class StartupGateScreen extends StatefulWidget {
+  const StartupGateScreen({super.key});
+
+  @override
+  State<StartupGateScreen> createState() => _StartupGateScreenState();
+}
+
+class _StartupGateScreenState extends State<StartupGateScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _resolveInitialRoute();
+  }
+
+  Future<void> _resolveInitialRoute() async {
+    final prefs = await SharedPreferences.getInstance();
+    final onboardingDone = prefs.getBool('onboarding_complete') ?? false;
+
+    if (!mounted) return;
+    if (!onboardingDone) {
+      context.go('/onboarding');
+      return;
+    }
+
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      context.go('/role-select');
+      return;
+    }
+
+    final profile = await AuthService().getUserProfile(currentUser.uid);
+    if (!mounted) return;
+
+    if (profile?.role == UserRole.driver) {
+      context.go('/driver-home');
+    } else {
+      context.go('/customer-home');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(child: CircularProgressIndicator()),
+    );
+  }
+}
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: '/onboarding',
+  initialLocation: '/',
   routes: [
+    GoRoute(
+      path: '/',
+      builder: (context, state) => const StartupGateScreen(),
+    ),
     GoRoute(
       path: '/onboarding',
       builder: (context, state) => const OnboardingScreen(),
     ),
     GoRoute(
       path: '/role-select',
-      builder: (context, state) => const Scaffold(
-        body: Center(child: Text('Phase 2: Customer vs Driver Role Selection')),
-      ),
+      builder: (context, state) => const RoleSelectionScreen(),
+    ),
+    GoRoute(
+      path: '/login',
+      builder: (context, state) => const LoginScreen(),
+    ),
+    GoRoute(
+      path: '/register',
+      builder: (context, state) {
+        final role = state.extra as UserRole? ?? UserRole.customer;
+        return RegisterScreen(initialRole: role);
+      },
+    ),
+    GoRoute(
+      path: '/customer-home',
+      builder: (context, state) => const CustomerHomeScreen(),
+    ),
+    GoRoute(
+      path: '/driver-home',
+      builder: (context, state) => const DriverHomeScreen(),
+    ),
+    GoRoute(
+      path: '/profile',
+      builder: (context, state) => const ProfileScreen(),
     ),
   ],
 );
