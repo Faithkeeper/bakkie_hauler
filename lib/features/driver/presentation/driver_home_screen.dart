@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/app_user.dart';
+import '../../../models/transport_request.dart';
 import '../../../services/auth_service.dart';
+import '../../../services/booking_service.dart';
 import '../../../services/driver_service.dart';
 
 class DriverHomeScreen extends ConsumerWidget {
@@ -61,12 +63,11 @@ class DriverHomeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${driver?.vehicleMakeModel ?? 'Vehicle'} • ${driver?.licensePlate ?? ''} (${driver?.maxPayloadKg ?? 0}kg)',
+                  '${driver?.vehicleMakeModel ?? 'Vehicle'} • ${driver?.licensePlate ?? ''} (${driver?.maxPayloadKg ?? 0}kg max)',
                   style: TextStyle(fontSize: 15, color: Colors.grey[700]),
                 ),
                 const SizedBox(height: 20),
 
-                // STATUS BANNER & AVAILABILITY CONTROL
                 if (status == VerificationStatus.approved) ...[
                   Container(
                     padding: const EdgeInsets.all(20),
@@ -76,49 +77,153 @@ class DriverHomeScreen extends ConsumerWidget {
                           : AppTheme.darkSlate,
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    child: Row(
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isOnline
-                                    ? 'You Are Online'
-                                    : 'You Are Offline',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isOnline
+                                        ? 'You Are Online'
+                                        : 'You Are Offline',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    isOnline
+                                        ? 'Receiving matching requests in ${user.city}.'
+                                        : 'Go online to view and accept transport jobs.',
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                isOnline
-                                    ? 'Visible to East London customers requesting a bakkie.'
-                                    : 'Go online to start receiving transport requests.',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 13,
-                                ),
+                            ),
+                            Switch(
+                              value: isOnline,
+                              activeThumbColor: AppTheme.primaryAmber,
+                              onChanged: (val) async {
+                                await ref
+                                    .read(driverServiceProvider)
+                                    .setDriverAvailability(
+                                      uid: user.uid,
+                                      isOnline: val,
+                                    );
+                              },
+                            ),
+                          ],
+                        ),
+                        if (isOnline) ...[
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryAmber,
+                                foregroundColor: AppTheme.darkSlate,
                               ),
-                            ],
+                              onPressed: () => context.push('/driver-jobs'),
+                              icon: const Icon(Icons.list_alt_rounded),
+                              label: const Text(
+                                'Browse Matching Delivery Jobs',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
                           ),
-                        ),
-                        Switch(
-                          value: isOnline,
-                          activeThumbColor: AppTheme.primaryAmber,
-                          onChanged: (val) async {
-                            await ref
-                                .read(driverServiceProvider)
-                                .setDriverAvailability(
-                                  uid: user.uid,
-                                  isOnline: val,
-                                );
-                          },
-                        ),
+                        ],
                       ],
                     ),
+                  ),
+                  const SizedBox(height: 24),
+                  const Text(
+                    'My Accepted Jobs',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.darkSlate,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  StreamBuilder<List<TransportRequest>>(
+                    stream: ref
+                        .watch(bookingServiceProvider)
+                        .watchDriverAssignedRequests(user.uid),
+                    builder: (context, snapshot) {
+                      final jobs = snapshot.data ?? [];
+                      if (jobs.isEmpty) {
+                        return Text(
+                          'No accepted jobs yet.',
+                          style: TextStyle(color: Colors.grey[600]),
+                        );
+                      }
+                      return ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: jobs.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final job = jobs[index];
+                          return Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${job.pickupLocation} → ${job.destinationLocation}',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Customer: ${job.customerName} (${job.customerPhone})',
+                                  ),
+                                  Text(
+                                    'Status: ${job.status.name.toUpperCase()}',
+                                  ),
+                                  if (job.status == BookingStatus.accepted) ...[
+                                    const SizedBox(height: 10),
+                                    ElevatedButton(
+                                      onPressed: () => ref
+                                          .read(bookingServiceProvider)
+                                          .updateBookingStatus(
+                                            requestId: job.requestId,
+                                            newStatus: BookingStatus.inTransit,
+                                          ),
+                                      child: const Text('Start Transit'),
+                                    ),
+                                  ] else if (job.status ==
+                                      BookingStatus.inTransit) ...[
+                                    const SizedBox(height: 10),
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.green.shade700,
+                                      ),
+                                      onPressed: () => ref
+                                          .read(bookingServiceProvider)
+                                          .updateBookingStatus(
+                                            requestId: job.requestId,
+                                            newStatus: BookingStatus.completed,
+                                          ),
+                                      child: const Text('Mark Delivered'),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
                 ] else if (status == VerificationStatus.pending) ...[
                   Container(
