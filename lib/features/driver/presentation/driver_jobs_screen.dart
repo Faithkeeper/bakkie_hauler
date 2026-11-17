@@ -13,7 +13,7 @@ class DriverJobsScreen extends ConsumerWidget {
     final userAsync = ref.watch(currentUserProfileProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Available Delivery Jobs')),
+      appBar: AppBar(title: const Text('Matching Delivery Jobs')),
       body: userAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text('Error: $err')),
@@ -29,7 +29,7 @@ class DriverJobsScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(24.0),
                 child: Text(
                   driver.isVerified
-                      ? 'You are currently Offline. Toggle your availability online from your driver dashboard to view jobs.'
+                      ? 'You are currently Offline. Toggle your availability online from your driver dashboard to view matching jobs.'
                       : 'Your account is pending administrator verification. You can accept jobs once approved.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 16),
@@ -40,7 +40,7 @@ class DriverJobsScreen extends ConsumerWidget {
 
           final requestsStream = ref
               .watch(bookingServiceProvider)
-              .watchPendingRequests(user.city);
+              .watchMatchingRequestsForDriver(user);
 
           return StreamBuilder<List<TransportRequest>>(
             stream: requestsStream,
@@ -51,11 +51,14 @@ class DriverJobsScreen extends ConsumerWidget {
               final requests = snapshot.data ?? [];
 
               if (requests.isEmpty) {
-                return const Center(
-                  child: Text(
-                    'No pending transport requests in East London right now.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, color: Colors.grey),
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Text(
+                      'No matching requests in ${user.city} under your ${driver.maxPayloadKg}kg payload limit right now.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 16, color: Colors.grey),
+                    ),
                   ),
                 );
               }
@@ -81,73 +84,128 @@ class DriverJobsScreen extends ConsumerWidget {
                             children: [
                               Chip(
                                 label: Text(req.cargoType),
-                                backgroundColor: AppTheme.primaryAmber.withValues(alpha: 0.2),
+                                backgroundColor: AppTheme.primaryAmber
+                                    .withValues(alpha: 0.2),
                               ),
                               Text(
-                                '${req.weightKg} kg',
+                                '${req.weightKg} kg • ${req.dimensions}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 16,
+                                  fontSize: 14,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Collection: ${req.preferredTime}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey[700],
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           ListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.trip_origin_rounded, color: AppTheme.darkSlate),
+                            leading: const Icon(Icons.trip_origin_rounded,
+                                color: AppTheme.darkSlate),
                             title: Text('Pickup: ${req.pickupLocation}'),
                           ),
                           ListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.location_on_rounded, color: Colors.red),
+                            leading: const Icon(Icons.location_on_rounded,
+                                color: Colors.red),
                             title: Text('Drop-off: ${req.destinationLocation}'),
                           ),
-                          if (req.cargoPhotoUrl != null) ...[
+                          if (req.cargoPhotoUrls.isNotEmpty) ...[
                             const SizedBox(height: 8),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.network(
-                                req.cargoPhotoUrl!,
-                                height: 120,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
+                            SizedBox(
+                              height: 110,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: req.cargoPhotoUrls.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(width: 8),
+                                itemBuilder: (context, imgIndex) => ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.network(
+                                    req.cargoPhotoUrls[imgIndex],
+                                    width: 140,
+                                    height: 110,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
                           const SizedBox(height: 16),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.green.shade700,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.red.shade700,
+                                  ),
+                                  onPressed: () async {
+                                    await ref
+                                        .read(bookingServiceProvider)
+                                        .declineRequest(
+                                          requestId: req.requestId,
+                                          driverUid: user.uid,
+                                        );
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                            'Request declined. It remains available for other drivers.'),
+                                      ),
+                                    );
+                                  },
+                                  child: const Text('Decline'),
+                                ),
                               ),
-                              onPressed: () async {
-                                try {
-                                  await ref
-                                      .read(bookingServiceProvider)
-                                      .acceptRequest(
-                                        requestId: req.requestId,
-                                        driver: user,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                flex: 2,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.green.shade700,
+                                  ),
+                                  onPressed: () async {
+                                    try {
+                                      await ref
+                                          .read(bookingServiceProvider)
+                                          .acceptRequest(
+                                            requestId: req.requestId,
+                                            driver: user,
+                                          );
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content:
+                                              Text('Job claimed successfully!'),
+                                        ),
                                       );
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Job accepted successfully!'),
-                                    ),
-                                  );
-                                } catch (e) {
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Failed to accept job: $e')),
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.check_circle_rounded),
-                              label: const Text('Accept Transport Request'),
-                            ),
+                                    } catch (e) {
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              e.toString().replaceFirst('Exception: ', '')),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(Icons.check_circle_rounded),
+                                  label: const Text('Accept Job'),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
