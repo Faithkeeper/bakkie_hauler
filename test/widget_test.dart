@@ -1,13 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bakkie_hauler/main.dart';
+import 'package:bakkie_hauler/features/auth/presentation/role_selection_screen.dart';
+import 'package:flutter/material.dart';
 
 void main() {
-  testWidgets('Onboarding screen smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const BakkieHaulerApp());
+  testWidgets('Role selection screen displays customer and driver options',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: RoleSelectionScreen()),
+    );
 
-    // Verify that our onboarding screen displays the primary title.
-    expect(find.text('Move Goods On Demand'), findsOneWidget);
-    expect(find.text('Skip'), findsOneWidget);
+    expect(find.text('How will you use Bakkie Hauler?'), findsOneWidget);
+    expect(find.text('I Need to Move Goods'), findsOneWidget);
+    expect(find.text('I Am a Bakkie Driver'), findsOneWidget);
   });
 }
