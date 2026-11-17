@@ -10,7 +10,10 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/booking/presentation/customer_home_screen.dart';
+import '../../features/booking/presentation/create_booking_screen.dart';
+import '../../features/booking/presentation/track_booking_screen.dart';
 import '../../features/driver/presentation/driver_home_screen.dart';
+import '../../features/driver/presentation/driver_jobs_screen.dart';
 import '../../features/driver/presentation/driver_verification_screen.dart';
 import '../../features/admin/presentation/admin_driver_approval_screen.dart';
 
@@ -74,9 +77,13 @@ final GoRouter appRouter = GoRouter(
       '/profile',
       '/driver-verification',
       '/admin-approvals',
+      '/create-booking',
+      '/driver-jobs',
     ];
 
-    if (protectedRoutes.contains(path) && loggedInUser == null) {
+    final isProtectedRoute = protectedRoutes.contains(path) ||
+        path.startsWith('/track-booking/');
+    if (isProtectedRoute && loggedInUser == null) {
       return '/role-select';
     }
 
@@ -118,8 +125,23 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const CustomerHomeScreen(),
     ),
     GoRoute(
+      path: '/create-booking',
+      builder: (context, state) => const CreateBookingScreen(),
+    ),
+    GoRoute(
+      path: '/track-booking/:id',
+      builder: (context, state) {
+        final requestId = state.pathParameters['id']!;
+        return TrackBookingScreen(requestId: requestId);
+      },
+    ),
+    GoRoute(
       path: '/driver-home',
       builder: (context, state) => const DriverHomeScreen(),
+    ),
+    GoRoute(
+      path: '/driver-jobs',
+      builder: (context, state) => const DriverJobsScreen(),
     ),
     GoRoute(
       path: '/profile',
@@ -129,6 +151,7 @@ final GoRouter appRouter = GoRouter(
       path: '/driver-verification',
       builder: (context, state) => const DriverVerificationScreen(),
     ),
+    
     GoRoute(
       path: '/admin-approvals',
       builder: (context, state) => const AdminDriverApprovalScreen(),
