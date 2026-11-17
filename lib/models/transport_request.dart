@@ -10,10 +10,12 @@ class TransportRequest {
   final String cargoType;
   final double weightKg;
   final String dimensions;
-  final String? cargoPhotoUrl;
+  final List<String> cargoPhotoUrls;
   final String preferredTime;
+  final DateTime? scheduledDateTime;
   final BookingStatus status;
   final String city;
+  final List<String> declinedByDriverIds;
   final String? assignedDriverId;
   final String? assignedDriverName;
   final String? assignedDriverPhone;
@@ -30,16 +32,21 @@ class TransportRequest {
     required this.cargoType,
     required this.weightKg,
     required this.dimensions,
-    this.cargoPhotoUrl,
+    this.cargoPhotoUrls = const [],
     required this.preferredTime,
+    this.scheduledDateTime,
     this.status = BookingStatus.pending,
     this.city = 'East London',
+    this.declinedByDriverIds = const [],
     this.assignedDriverId,
     this.assignedDriverName,
     this.assignedDriverPhone,
     this.assignedVehiclePlate,
     required this.createdAt,
   });
+
+  String? get primaryPhotoUrl =>
+      cargoPhotoUrls.isNotEmpty ? cargoPhotoUrls.first : null;
 
   Map<String, dynamic> toMap() {
     return {
@@ -52,10 +59,12 @@ class TransportRequest {
       'cargoType': cargoType,
       'weightKg': weightKg,
       'dimensions': dimensions,
-      'cargoPhotoUrl': cargoPhotoUrl,
+      'cargoPhotoUrls': cargoPhotoUrls,
       'preferredTime': preferredTime,
+      'scheduledDateTime': scheduledDateTime?.toIso8601String(),
       'status': status.name,
       'city': city,
+      'declinedByDriverIds': declinedByDriverIds,
       'assignedDriverId': assignedDriverId,
       'assignedDriverName': assignedDriverName,
       'assignedDriverPhone': assignedDriverPhone,
@@ -65,6 +74,12 @@ class TransportRequest {
   }
 
   factory TransportRequest.fromMap(Map<String, dynamic> map) {
+    final legacyPhoto = map['cargoPhotoUrl'] as String?;
+    final listPhotos = List<String>.from(map['cargoPhotoUrls'] ?? []);
+    if (listPhotos.isEmpty && legacyPhoto != null && legacyPhoto.isNotEmpty) {
+      listPhotos.add(legacyPhoto);
+    }
+
     return TransportRequest(
       requestId: map['requestId'] ?? '',
       customerId: map['customerId'] ?? '',
@@ -75,13 +90,17 @@ class TransportRequest {
       cargoType: map['cargoType'] ?? '',
       weightKg: (map['weightKg'] ?? 100.0).toDouble(),
       dimensions: map['dimensions'] ?? '',
-      cargoPhotoUrl: map['cargoPhotoUrl'],
+      cargoPhotoUrls: listPhotos,
       preferredTime: map['preferredTime'] ?? 'Immediate',
+      scheduledDateTime: map['scheduledDateTime'] != null
+          ? DateTime.tryParse(map['scheduledDateTime'])
+          : null,
       status: BookingStatus.values.firstWhere(
         (e) => e.name == map['status'],
         orElse: () => BookingStatus.pending,
       ),
       city: map['city'] ?? 'East London',
+      declinedByDriverIds: List<String>.from(map['declinedByDriverIds'] ?? []),
       assignedDriverId: map['assignedDriverId'],
       assignedDriverName: map['assignedDriverName'],
       assignedDriverPhone: map['assignedDriverPhone'],
