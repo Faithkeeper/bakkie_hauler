@@ -11,6 +11,8 @@ import '../../features/auth/presentation/register_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/booking/presentation/customer_home_screen.dart';
 import '../../features/driver/presentation/driver_home_screen.dart';
+import '../../features/driver/presentation/driver_verification_screen.dart';
+import '../../features/admin/presentation/admin_driver_approval_screen.dart';
 
 class StartupGateScreen extends StatefulWidget {
   const StartupGateScreen({super.key});
@@ -66,9 +68,14 @@ final GoRouter appRouter = GoRouter(
     final loggedInUser = FirebaseAuth.instance.currentUser;
     final path = state.uri.path;
 
-    // Define routes that require authentication
-    const protectedRoutes = ['/customer-home', '/driver-home', '/profile'];
-    
+    const protectedRoutes = [
+      '/customer-home',
+      '/driver-home',
+      '/profile',
+      '/driver-verification',
+      '/admin-approvals',
+    ];
+
     if (protectedRoutes.contains(path) && loggedInUser == null) {
       return '/role-select';
     }
@@ -109,6 +116,14 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/profile',
       builder: (context, state) => const ProfileScreen(),
+    ),
+    GoRoute(
+      path: '/driver-verification',
+      builder: (context, state) => const DriverVerificationScreen(),
+    ),
+    GoRoute(
+      path: '/admin-approvals',
+      builder: (context, state) => const AdminDriverApprovalScreen(),
     ),
   ],
 );
