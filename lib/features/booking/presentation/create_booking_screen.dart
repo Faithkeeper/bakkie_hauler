@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../models/app_user.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/booking_service.dart';
@@ -24,9 +23,12 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
   final _dimensionsController = TextEditingController(text: '1.2m x 0.8m');
 
   String _cargoType = 'Furniture / Household';
-  String _preferredTime = 'Immediate (As soon as possible)';
-  File? _cargoPhoto;
+  String _timeMode = 'Immediate';
+  DateTime? _scheduledDateTime;
+  final List<File> _cargoPhotos = [];
   bool _isSubmitting = false;
+
+  final ImagePicker _picker = ImagePicker();
 
   final List<String> _cargoTypes = [
     'Furniture / Household',
@@ -37,25 +39,94 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
     'Other Freight',
   ];
 
-  final List<String> _timeOptions = [
-    'Immediate (As soon as possible)',
-    'Scheduled for Later Today',
-    'Scheduled for Tomorrow',
-  ];
-
-  Future<void> _pickPhoto() async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.camera,
-      maxWidth: 1200,
+  Future<void> _pickPhoto(ImageSource source) async {
+    final picked = await _picker.pickImage(
+      source: source,
+      maxWidth: 1400,
       imageQuality: 80,
     );
     if (picked != null) {
-      setState(() => _cargoPhoto = File(picked.path));
+      setState(() => _cargoPhotos.add(File(picked.path)));
     }
+  }
+
+  Future<void> _showPhotoSourcePicker() async {
+    await showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_rounded),
+              title: const Text('Take Cargo Photo'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickPhoto(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded),
+              title: const Text('Choose from Gallery'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickPhoto(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickDateTime() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _scheduledDateTime ?? now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 30)),
+    );
+    if (date == null || !mounted) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_scheduledDateTime ?? now),
+    );
+    if (time == null) return;
+
+    setState(() {
+      _scheduledDateTime = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
+  String _formatPreferredTime() {
+    if (_timeMode == 'Immediate') {
+      return 'Immediate (As soon as possible)';
+    }
+    if (_scheduledDateTime == null) {
+      return 'Scheduled (Date/Time not selected)';
+    }
+    final dt = _scheduledDateTime!;
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} at $hh:$mm';
   }
 
   Future<void> _submitBooking(AppUser customer) async {
     if (!_formKey.currentState!.validate()) return;
+    if (_timeMode == 'Scheduled' && _scheduledDateTime == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please pick a collection date and time.')),
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
     try {
@@ -66,15 +137,16 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
             cargoType: _cargoType,
             weightKg: double.tryParse(_weightController.text) ?? 100.0,
             dimensions: _dimensionsController.text,
-            preferredTime: _preferredTime,
-            cargoPhoto: _cargoPhoto,
+            preferredTime: _formatPreferredTime(),
+            scheduledDateTime:
+                _timeMode == 'Scheduled' ? _scheduledDateTime : null,
+            cargoPhotos: _cargoPhotos,
           );
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Transport request submitted successfully!')),
+        const SnackBar(content: Text('Transport request submitted!')),
       );
-      // Navigate to tracking screen
       context.go('/track-booking/$requestId');
     } catch (e) {
       if (!mounted) return;
@@ -116,15 +188,16 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'Route & Locations (East London)',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  Text(
+                    'Route & Locations (${customer.city})',
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _pickupController,
                     decoration: const InputDecoration(
-                      labelText: 'Pickup Address / Location',
+                      labelText: 'Pickup Address / Suburb',
                       prefixIcon: Icon(Icons.trip_origin_rounded),
                       border: OutlineInputBorder(),
                     ),
@@ -136,8 +209,9 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                   TextFormField(
                     controller: _destinationController,
                     decoration: const InputDecoration(
-                      labelText: 'Destination Address / Location',
-                      prefixIcon: Icon(Icons.location_on_rounded, color: Colors.red),
+                      labelText: 'Destination Address / Suburb',
+                      prefixIcon:
+                          Icon(Icons.location_on_rounded, color: Colors.red),
                       border: OutlineInputBorder(),
                     ),
                     validator: (v) => (v == null || v.trim().isEmpty)
@@ -174,9 +248,13 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                             labelText: 'Approx. Weight (kg)',
                             border: OutlineInputBorder(),
                           ),
-                          validator: (v) => (v == null || double.tryParse(v) == null)
-                              ? 'Enter weight'
-                              : null,
+                          validator: (v) {
+                            final parsed = double.tryParse(v ?? '');
+                            if (parsed == null || parsed <= 0) {
+                              return 'Enter valid kg';
+                            }
+                            return null;
+                          },
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -194,54 +272,98 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    initialValue: _preferredTime,
-                    decoration: const InputDecoration(
-                      labelText: 'Preferred Collection Time',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _timeOptions
-                        .map((o) => DropdownMenuItem(value: o, child: Text(o)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setState(() => _preferredTime = v);
-                    },
-                  ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   const Text(
-                    'Cargo Photograph (Optional)',
+                    'Collection Schedule',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
-                  const SizedBox(height: 12),
-                  InkWell(
-                    onTap: _pickPhoto,
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      height: 140,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey.shade300),
+                  const SizedBox(height: 10),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 'Immediate',
+                        label: Text('Immediate'),
+                        icon: Icon(Icons.flash_on_rounded),
                       ),
-                      child: _cargoPhoto != null
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.file(_cargoPhoto!, fit: BoxFit.cover),
-                            )
-                          : const Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.add_a_photo_rounded, size: 36, color: AppTheme.darkSlate),
-                                SizedBox(height: 8),
-                                Text('Tap to snap cargo photo for driver'),
-                              ],
-                            ),
-                    ),
+                      ButtonSegment(
+                        value: 'Scheduled',
+                        label: Text('Schedule Date/Time'),
+                        icon: Icon(Icons.calendar_today_rounded),
+                      ),
+                    ],
+                    selected: {_timeMode},
+                    onSelectionChanged: (sel) {
+                      setState(() => _timeMode = sel.first);
+                      if (sel.first == 'Scheduled' &&
+                          _scheduledDateTime == null) {
+                        _pickDateTime();
+                      }
+                    },
                   ),
+                  if (_timeMode == 'Scheduled') ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _pickDateTime,
+                      icon: const Icon(Icons.access_time_rounded),
+                      label: Text(
+                        _scheduledDateTime == null
+                            ? 'Select Date & Time'
+                            : _formatPreferredTime(),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  const Text(
+                    'Cargo Photographs (Optional)',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _showPhotoSourcePicker,
+                    icon: const Icon(Icons.add_a_photo_rounded),
+                    label: const Text('Add Photo (Camera or Gallery)'),
+                  ),
+                  if (_cargoPhotos.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: _cargoPhotos.map((file) {
+                        return Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.file(
+                                file,
+                                width: 92,
+                                height: 92,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            Positioned(
+                              right: 2,
+                              top: 2,
+                              child: CircleAvatar(
+                                radius: 12,
+                                backgroundColor: Colors.black54,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(Icons.close,
+                                      size: 14, color: Colors.white),
+                                  onPressed: () =>
+                                      setState(() => _cargoPhotos.remove(file)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ],
                   const SizedBox(height: 32),
                   ElevatedButton(
-                    onPressed: _isSubmitting ? null : () => _submitBooking(customer),
+                    onPressed:
+                        _isSubmitting ? null : () => _submitBooking(customer),
                     child: _isSubmitting
                         ? const SizedBox(
                             height: 20,
