@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../models/app_user.dart';
 import '../../../models/transport_request.dart';
@@ -130,12 +131,24 @@ class DriverHomeScreen extends ConsumerWidget {
                     },
                   ),
                   Container(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(22),
                     decoration: BoxDecoration(
-                      color: isOnline
-                          ? Colors.green.shade800
-                          : AppTheme.darkSlate,
-                      borderRadius: BorderRadius.circular(16),
+                      gradient: LinearGradient(
+                        colors: isOnline
+                            ? [
+                                Colors.green.shade900.withValues(alpha: 0.4),
+                                AppTheme.surfaceDark,
+                              ]
+                            : [AppTheme.surfaceDark, AppTheme.darkSlate],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: isOnline
+                            ? AppTheme.successGreen.withValues(alpha: 0.5)
+                            : Colors.white.withValues(alpha: 0.1),
+                      ),
                     ),
                     child: Column(
                       children: [
@@ -146,23 +159,25 @@ class DriverHomeScreen extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    isOnline
-                                        ? 'You Are Online'
-                                        : 'You Are Offline',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 19,
+                                    isOnline ? 'ONLINE & READY' : 'OFFLINE',
+                                    style: TextStyle(
+                                      fontSize: 12,
                                       fontWeight: FontWeight.bold,
+                                      letterSpacing: 1.2,
+                                      color: isOnline
+                                          ? AppTheme.successGreen
+                                          : Colors.white54,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     isOnline
-                                        ? 'Receiving matching requests in ${user.city}.'
-                                        : 'Go online to view and accept transport jobs.',
+                                        ? 'Accepting East London Hauls'
+                                        : 'Go online to receive jobs',
                                     style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 13,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
                                     ),
                                   ),
                                 ],
@@ -183,7 +198,7 @@ class DriverHomeScreen extends ConsumerWidget {
                           ],
                         ),
                         if (isOnline) ...[
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 18),
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton.icon(
@@ -192,11 +207,8 @@ class DriverHomeScreen extends ConsumerWidget {
                                 foregroundColor: AppTheme.darkSlate,
                               ),
                               onPressed: () => context.push('/driver-jobs'),
-                              icon: const Icon(Icons.list_alt_rounded),
-                              label: const Text(
-                                'Browse Matching Delivery Jobs',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
+                              icon: const Icon(Icons.bolt_rounded),
+                              label: const Text('Browse Live Delivery Jobs'),
                             ),
                           ),
                         ],
@@ -241,7 +253,8 @@ class DriverHomeScreen extends ConsumerWidget {
                                   Text(
                                     '${job.pickupLocation} → ${job.destinationLocation}',
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.bold),
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
