@@ -60,6 +60,12 @@ service cloud.firestore {
           && request.resource.data.status == 'accepted'
           && request.resource.data.assignedDriverId == request.auth.uid)
         ||
+        // 3b. Assigned driver can update live GPS coordinates during an active job
+        (resource.data.assignedDriverId == request.auth.uid
+          && (resource.data.status == 'accepted' || resource.data.status == 'inTransit')
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.diff(resource.data.affectedKeys()).changedKeys().hasOnly(['driverLatitude', 'driverLongitude']))
+        ||
         // 4. Assigned driver can advance valid lifecycle transitions
         (resource.data.assignedDriverId == request.auth.uid
           && (
