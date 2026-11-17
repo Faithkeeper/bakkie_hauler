@@ -12,6 +12,7 @@ import '../../../models/transport_request.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/booking_service.dart';
 import '../../../services/payment_service.dart';
+import '../../trust/presentation/trust_widgets.dart';
 
 enum _BookingPaymentOption { espees, cashOnDelivery }
 
@@ -201,6 +202,11 @@ class _TrackBookingScreenState extends ConsumerState<TrackBookingScreen> {
         .watch(bookingServiceProvider)
         .watchRequest(widget.requestId);
     final userAsync = ref.watch(currentUserProfileProvider);
+    final currentUser = userAsync.when(
+      data: (user) => user,
+      loading: () => null,
+      error: (error, stackTrace) => null,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -209,6 +215,22 @@ class _TrackBookingScreenState extends ConsumerState<TrackBookingScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Emergency SOS',
+            icon: const Icon(Icons.sos_rounded, color: Colors.red),
+            onPressed: currentUser == null
+                ? null
+                : () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => EmergencySosSheet(
+                      requestId: widget.requestId,
+                      userId: currentUser.uid,
+                    ),
+                  ),
+          ),
+        ],
       ),
       body: StreamBuilder<TransportRequest?>(
         stream: requestStream,
@@ -512,6 +534,28 @@ class _TrackBookingScreenState extends ConsumerState<TrackBookingScreen> {
                                 newStatus: BookingStatus.cancelled,
                               ),
                           child: const Text('Cancel Request'),
+                        ),
+                      ],
+                      if (request.status == BookingStatus.completed) ...[
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryAmber,
+                            foregroundColor: AppTheme.darkSlate,
+                          ),
+                          onPressed: () => showDialog(
+                            context: context,
+                            builder: (_) => RateTripDialog(
+                              requestId: request.requestId,
+                              currentUserId: currentUser?.uid ?? '',
+                              currentUserName: currentUser?.fullName ?? 'User',
+                              targetUserId: isAssignedDriver
+                                  ? request.customerId
+                                  : (request.assignedDriverId ?? ''),
+                            ),
+                          ),
+                          icon: const Icon(Icons.star_rate_rounded),
+                          label: const Text('Rate Your Hauler Experience'),
                         ),
                       ],
                     ],
