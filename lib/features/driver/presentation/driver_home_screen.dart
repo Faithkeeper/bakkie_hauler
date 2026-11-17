@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../models/app_user.dart';
 import '../../../services/auth_service.dart';
+import '../../../services/driver_service.dart';
 
 class DriverHomeScreen extends ConsumerWidget {
   const DriverHomeScreen({super.key});
@@ -15,6 +17,16 @@ class DriverHomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Driver Portal'),
         actions: [
+          userAsync.maybeWhen(
+            data: (user) => (user?.isAdmin == true)
+                ? IconButton(
+                    tooltip: 'Admin Approvals',
+                    icon: const Icon(Icons.admin_panel_settings_rounded),
+                    onPressed: () => context.push('/admin-approvals'),
+                  )
+                : const SizedBox.shrink(),
+            orElse: () => const SizedBox.shrink(),
+          ),
           IconButton(
             tooltip: 'Profile & Vehicle',
             icon: const Icon(Icons.person_outline_rounded),
@@ -26,16 +38,21 @@ class DriverHomeScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text('Error: $err')),
         data: (user) {
-          final driver = user?.driverDetails;
-          final isVerified = driver?.isVerified ?? false;
+          if (user == null) {
+            return const Center(child: Text('No active session.'));
+          }
+          final driver = user.driverDetails;
+          final status =
+              driver?.verificationStatus ?? VerificationStatus.incomplete;
+          final isOnline = driver?.isOnline ?? false;
 
-          return Padding(
+          return SingleChildScrollView(
             padding: const EdgeInsets.all(24.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Welcome, ${user?.fullName ?? 'Driver'}',
+                  'Welcome, ${user.fullName}',
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
@@ -44,45 +61,133 @@ class DriverHomeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${driver?.vehicleMakeModel ?? 'Vehicle'} • ${driver?.licensePlate ?? ''}',
+                  '${driver?.vehicleMakeModel ?? 'Vehicle'} • ${driver?.licensePlate ?? ''} (${driver?.maxPayloadKg ?? 0}kg)',
                   style: TextStyle(fontSize: 15, color: Colors.grey[700]),
                 ),
                 const SizedBox(height: 20),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: isVerified
-                        ? Colors.green.shade50
-                        : Colors.amber.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isVerified
-                          ? Colors.green.shade300
-                          : Colors.amber.shade400,
+
+                // STATUS BANNER & AVAILABILITY CONTROL
+                if (status == VerificationStatus.approved) ...[
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: isOnline
+                          ? Colors.green.shade800
+                          : AppTheme.darkSlate,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isOnline
+                                    ? 'You Are Online'
+                                    : 'You Are Offline',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                isOnline
+                                    ? 'Visible to East London customers requesting a bakkie.'
+                                    : 'Go online to start receiving transport requests.',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: isOnline,
+                          activeThumbColor: AppTheme.primaryAmber,
+                          onChanged: (val) async {
+                            await ref
+                                .read(driverServiceProvider)
+                                .setDriverAvailability(
+                                  uid: user.uid,
+                                  isOnline: val,
+                                );
+                          },
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        isVerified
-                            ? Icons.verified_rounded
-                            : Icons.pending_actions_rounded,
-                        color: isVerified
-                            ? Colors.green.shade700
-                            : Colors.amber.shade800,
+                ] else if (status == VerificationStatus.pending) ...[
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade50,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.amber.shade400),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.hourglass_top_rounded, color: Colors.amber),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Application Under Review: Our East London admin team is verifying your ID, license, and vehicle photos.',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: status == VerificationStatus.rejected
+                          ? Colors.red.shade50
+                          : Colors.blueGrey.shade50,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: status == VerificationStatus.rejected
+                            ? Colors.red.shade300
+                            : Colors.blueGrey.shade200,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          isVerified
-                              ? 'Your vehicle and license are verified. You are ready to accept East London deliveries.'
-                              : 'Account Pending Verification: Our East London pilot team will review your vehicle & license details.',
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          status == VerificationStatus.rejected
+                              ? 'Verification Rejected'
+                              : 'Complete Driver & Vehicle Verification',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          status == VerificationStatus.rejected
+                              ? 'Reason: ${driver?.rejectionReason ?? 'Please re-check your uploaded documents.'}'
+                              : 'Submit your ID, driver\'s license, vehicle registration disk, and vehicle photos to get approved and go online.',
                           style: const TextStyle(fontSize: 13),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: () => context.push('/driver-verification'),
+                          icon: const Icon(Icons.verified_user_rounded),
+                          label: Text(
+                            status == VerificationStatus.rejected
+                                ? 'Update & Resubmit Documents'
+                                : 'Start Verification',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           );
