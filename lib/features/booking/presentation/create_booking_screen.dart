@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../models/app_user.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/booking_service.dart';
+import '../../../services/pricing_service.dart';
 
 class CreateBookingScreen extends ConsumerStatefulWidget {
   const CreateBookingScreen({super.key});
@@ -23,12 +24,38 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
   final _dimensionsController = TextEditingController(text: '1.2m x 0.8m');
 
   String _cargoType = 'Furniture / Household';
+  VehicleCategory _selectedVehicleCategory = VehicleCategory.oneTonBakkie;
   String _timeMode = 'Immediate';
   DateTime? _scheduledDateTime;
   final List<File> _cargoPhotos = [];
   bool _isSubmitting = false;
 
   final ImagePicker _picker = ImagePicker();
+  static const double _estimatedDistanceKm = 8.5;
+
+  double get _currentWeightKg =>
+      double.tryParse(_weightController.text) ?? 150.0;
+
+  PricingDetails _calculatePricing() {
+    return PricingService.calculatePrice(
+      vehicleCategory: _selectedVehicleCategory,
+      distanceKm: _estimatedDistanceKm,
+      weightKg: _currentWeightKg,
+    );
+  }
+
+  String _vehicleCategoryLabel(VehicleCategory category) {
+    switch (category) {
+      case VehicleCategory.halfTonBakkie:
+        return 'Half-ton bakkie';
+      case VehicleCategory.oneTonBakkie:
+        return 'One-ton bakkie';
+      case VehicleCategory.tipper:
+        return 'Tipper';
+      case VehicleCategory.truck:
+        return 'Truck';
+    }
+  }
 
   final List<String> _cargoTypes = [
     'Furniture / Household',
@@ -127,6 +154,8 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
       return;
     }
 
+    final weightKg = _currentWeightKg;
+    final pricing = _calculatePricing();
     setState(() => _isSubmitting = true);
 
     try {
@@ -135,12 +164,15 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
             pickup: _pickupController.text,
             destination: _destinationController.text,
             cargoType: _cargoType,
-            weightKg: double.tryParse(_weightController.text) ?? 100.0,
+            weightKg: weightKg,
             dimensions: _dimensionsController.text,
             preferredTime: _formatPreferredTime(),
             scheduledDateTime:
                 _timeMode == 'Scheduled' ? _scheduledDateTime : null,
             cargoPhotos: _cargoPhotos,
+            totalAmount: pricing.totalAmount,
+            platformCommission: pricing.platformCommission,
+            driverEarnings: pricing.driverEarnings,
           );
 
       if (!mounted) return;
@@ -224,6 +256,27 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
+                  DropdownButtonFormField<VehicleCategory>(
+                    initialValue: _selectedVehicleCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'Vehicle Type',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: VehicleCategory.values
+                        .map(
+                          (category) => DropdownMenuItem(
+                            value: category,
+                            child: Text(_vehicleCategoryLabel(category)),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (category) {
+                      if (category != null) {
+                        setState(() => _selectedVehicleCategory = category);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     initialValue: _cargoType,
                     decoration: const InputDecoration(
@@ -255,6 +308,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                             }
                             return null;
                           },
+                          onChanged: (_) => setState(() {}),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -271,6 +325,47 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 20),
+                  Builder(
+                    builder: (context) {
+                      final pricing = _calculatePricing();
+                      return Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.amber.shade300),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Estimated Fare (${_estimatedDistanceKm.toStringAsFixed(1)} km)',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Total: R ${pricing.totalAmount.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 20,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Platform commission (15%): R ${pricing.platformCommission.toStringAsFixed(2)}',
+                            ),
+                            Text(
+                              'Driver earnings (85%): R ${pricing.driverEarnings.toStringAsFixed(2)}',
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 20),
                   const Text(
