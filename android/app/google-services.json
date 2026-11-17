@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "896757436359",
+    "project_id": "bakkie-hauler",
+    "storage_bucket": "bakkie-hauler.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:896757436359:android:36022d8a9cab40aff953e2",
+        "android_client_info": {
+          "package_name": "com.cargomove.app.bakkie_hauler"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB_MCPew93TuM_vxR2GkNNmxvDGUBpwJko"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
