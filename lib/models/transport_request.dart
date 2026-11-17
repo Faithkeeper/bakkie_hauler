@@ -22,6 +22,10 @@ class TransportRequest {
   final String? assignedVehiclePlate;
   final double? driverLatitude;
   final double? driverLongitude;
+  final double totalAmount;
+  final double platformCommission;
+  final double driverEarnings;
+  final bool isPaid;
   final DateTime createdAt;
 
   const TransportRequest({
@@ -46,6 +50,10 @@ class TransportRequest {
     this.assignedVehiclePlate,
     this.driverLatitude,
     this.driverLongitude,
+    this.totalAmount = 200.0,
+    this.platformCommission = 30.0,
+    this.driverEarnings = 170.0,
+    this.isPaid = false,
     required this.createdAt,
   });
 
@@ -75,6 +83,10 @@ class TransportRequest {
       'assignedVehiclePlate': assignedVehiclePlate,
       'driverLatitude': driverLatitude,
       'driverLongitude': driverLongitude,
+      'totalAmount': totalAmount,
+      'platformCommission': platformCommission,
+      'driverEarnings': driverEarnings,
+      'isPaid': isPaid,
       'createdAt': createdAt.toIso8601String(),
     };
   }
@@ -117,6 +129,11 @@ class TransportRequest {
       driverLongitude: map['driverLongitude'] != null
           ? (map['driverLongitude'] as num).toDouble()
           : null,
+      totalAmount: ((map['totalAmount'] ?? 200.0) as num).toDouble(),
+      platformCommission:
+          ((map['platformCommission'] ?? 30.0) as num).toDouble(),
+      driverEarnings: ((map['driverEarnings'] ?? 170.0) as num).toDouble(),
+      isPaid: map['isPaid'] ?? false,
       createdAt: map['createdAt'] != null
           ? DateTime.parse(map['createdAt'])
           : DateTime.now(),
